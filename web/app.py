@@ -14,12 +14,12 @@ from PIL import Image, UnidentifiedImageError
 
 load_dotenv()
 
+from renderer import IMAGE_EXTS  # noqa: E402
 from web import jobs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 THEMES = ["info", "life", "tech"]
-ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 # StaticFiles 는 마운트 시점에 디렉터리가 있어야 하므로 먼저 만든다
@@ -75,7 +75,7 @@ async def create_job(
             if not upload.filename:
                 continue
             ext = Path(upload.filename).suffix.lower()
-            if ext not in ALLOWED_EXTS:
+            if ext not in IMAGE_EXTS:
                 raise HTTPException(400, f"지원하지 않는 이미지 형식입니다: {upload.filename}")
             data = await upload.read()
             if len(data) > MAX_IMAGE_BYTES:

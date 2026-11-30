@@ -3,18 +3,10 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from renderer import find_image
+
 UNSPLASH_API = "https://api.unsplash.com/search/photos"
 IMAGES_DIR = Path(__file__).parent / "images"
-
-_SUPPORTED_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
-
-
-def _existing(images_dir: Path, slide_index: int) -> bool:
-    """Return True if a user-provided image already exists for this slide."""
-    for ext in _SUPPORTED_EXTS:
-        if (images_dir / f"slide{slide_index}{ext}").exists():
-            return True
-    return False
 
 
 def fetch_images(
@@ -27,7 +19,7 @@ def fetch_images(
 
     cover = slide_data.get("cover", {})
     if query := cover.get("image_query"):
-        if _existing(images_dir, 1):
+        if find_image(images_dir, 1):
             print(f"  slide1 ← 직접 추가한 이미지 사용")
         else:
             _download(query, access_key, images_dir / "slide1.jpg")
@@ -36,7 +28,7 @@ def fetch_images(
         idx = slide.get("index")
         if not (query := slide.get("image_query")) or not idx:
             continue
-        if _existing(images_dir, idx):
+        if find_image(images_dir, idx):
             print(f"  slide{idx} ← 직접 추가한 이미지 사용")
         else:
             _download(query, access_key, images_dir / f"slide{idx}.jpg")

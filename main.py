@@ -24,7 +24,7 @@ def parse_args():
         "--theme",
         choices=["info", "life", "tech"],
         default=None,
-        help="카드뉴스 테마 (tech / activity / trend)",
+        help="카드뉴스 테마 (info / life / tech)",
     )
     parser.add_argument("--topic", default=None, help="카드뉴스 제목/주제")
     parser.add_argument("--text", default=None, help="슬라이드 생성에 사용할 원문 텍스트")
@@ -101,7 +101,7 @@ def main():
     if not args.theme or not args.topic or not args.text:
         parser.error("--theme, --topic, --text 는 필수 인자입니다.")
 
-    print("[1/3] Claude API로 슬라이드 텍스트 생성 중...")
+    print("[1/3] Claude로 슬라이드 텍스트 생성 중...")
     slide_data = generate_slide_content(topic=args.topic, text=args.text)
     slide_data["topic"] = args.topic
     save_slide_data(slide_data)
@@ -145,7 +145,7 @@ def main():
             if not feedback:
                 print("피드백을 입력해주세요.\n")
                 continue
-            print(f"\n[1/3] Claude API로 슬라이드 재생성 중...")
+            print(f"\n[1/3] Claude로 슬라이드 재생성 중...")
             slide_data = generate_slide_content(
                 topic=args.topic,
                 text=args.text,
