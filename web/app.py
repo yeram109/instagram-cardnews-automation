@@ -134,6 +134,25 @@ def edit_text(job_id: str, payload: dict = Body(...)) -> JSONResponse:
     return JSONResponse(job.to_dict())
 
 
+@app.post("/api/jobs/{job_id}/images")
+def reorder_images(job_id: str, payload: dict = Body(...)) -> JSONResponse:
+    """이미지가 있는 슬라이드끼리 사진을 맞바꿔 다시 렌더링한다 (텍스트는 그대로)."""
+    job = jobs.get_job(job_id)
+    if job is None:
+        raise HTTPException(404, "존재하지 않는 작업입니다.")
+    if job.status in ("running", "exporting"):
+        raise HTTPException(409, "이미 작업이 진행 중입니다.")
+
+    try:
+        jobs.reorder_images(job, payload.get("order"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(500, f"사진 순서를 바꾸지 못했습니다 (원래 순서로 되돌렸습니다): {exc}")
+
+    return JSONResponse(job.to_dict())
+
+
 @app.post("/api/jobs/{job_id}/export")
 def export(job_id: str, request: Request) -> JSONResponse:
     job = jobs.get_job(job_id)

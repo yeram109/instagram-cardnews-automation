@@ -7,6 +7,8 @@ const state = {
   mode: null,     // "generate" | "export"
   job: null,      // 마지막으로 받은 잡 상태 (편집 폼의 원본)
   editing: false,
+  busy: false,
+  picked: null,   // 이미지 순서: 먼저 누른 사진의 슬라이드 번호
 };
 
 // ────────────────────────────────────────── 이미지 선택
@@ -180,7 +182,9 @@ async function poll() {
 }
 
 // ────────────────────────────────────────── 미리보기
-function renderCards(job) {
+// keepEditor: 장 구성이 그대로인 갱신(이미지 순서 변경)에서는 편집 폼을 다시 만들지 않아
+// 아직 재렌더링하지 않은 텍스트 수정이 날아가지 않게 한다
+function renderCards(job, { keepEditor = false } = {}) {
   const cards = $("cards");
   cards.innerHTML = "";
   // 재생성 시 브라우저가 이전 HTML을 재사용하지 않도록 캐시 무효화
@@ -208,8 +212,111 @@ function renderCards(job) {
   $("downloads").hidden = true;
   $("export-btn").textContent = "저장 (PNG 다운로드)";
   showError("result-error", null);
+  renderImageOrder(job);
 
-  if (state.editing) buildEditor(job, bust);
+  if (!state.editing) return;
+  if (keepEditor) refreshEditorFrames(job, bust);
+  else buildEditor(job, bust);
+}
+
+function refreshEditorFrames(job, bust) {
+  document.querySelectorAll("#edit-rows .edit-row").forEach((row, i) => {
+    const url = `${job.slides[i].html_url}?t=${bust}`;
+    row.querySelector("iframe").src = url;
+    row.querySelector(".card").onclick = () => openModal(url);
+  });
+}
+
+// ────────────────────────────────────────── 이미지 순서
+// 사진이 있는 슬라이드끼리만 사진을 맞바꾼다. 서버가 파일을 옮기고 다시 렌더링하므로
+// 레이아웃(가로 밴드 / 전면 배경)도 새 사진의 비율에 맞춰 바뀐다.
+const imageSlot = (slide) => (slide.kind === "cover" ? 1 : slide.index);
+
+function renderImageOrder(job) {
+  const withImage = job.slides.filter((s) => s.image_url);
+  const list = $("image-slots");
+  list.innerHTML = "";
+  state.picked = null;
+  $("image-order").hidden = withImage.length < 2;
+
+  withImage.forEach((slide) => {
+    const slot = imageSlot(slide);
+    const li = document.createElement("li");
+    li.className = "image-slot";
+    li.draggable = true;
+    li.dataset.slot = slot;
+    li.title = "끌어다 놓거나 두 장을 차례로 눌러 자리 바꾸기";
+
+    const img = document.createElement("img");
+    img.src = slide.image_url;
+    img.alt = "";
+    img.draggable = false;
+
+    const label = document.createElement("span");
+    label.className = "thumb-slot";
+    label.textContent = slide.kind === "cover" ? "01 커버" : slide.name.replace("slide_", "");
+
+    li.append(img, label);
+    li.onclick = () => pickImage(slot);
+    li.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("text/plain", String(slot));
+      e.dataTransfer.effectAllowed = "move";
+      li.classList.add("dragging");
+    });
+    li.addEventListener("dragend", () => li.classList.remove("dragging"));
+    li.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      li.classList.add("drop-target");
+    });
+    li.addEventListener("dragleave", () => li.classList.remove("drop-target"));
+    li.addEventListener("drop", (e) => {
+      e.preventDefault();
+      li.classList.remove("drop-target");
+      swapImages(Number(e.dataTransfer.getData("text/plain")), slot);
+    });
+    list.append(li);
+  });
+}
+
+function pickImage(slot) {
+  if (state.busy) return;
+  if (state.picked === null) {
+    state.picked = slot;
+  } else if (state.picked === slot) {
+    state.picked = null;
+  } else {
+    const first = state.picked;
+    state.picked = null;
+    swapImages(first, slot);
+  }
+  document.querySelectorAll(".image-slot").forEach((el) => {
+    el.classList.toggle("picked", Number(el.dataset.slot) === state.picked);
+  });
+}
+
+async function swapImages(a, b) {
+  if (state.busy || !a || !b || a === b || !state.job) return;
+
+  // order[i] = i번째 사진 자리에 올 사진의 현재 슬라이드 번호
+  const slots = state.job.slides.filter((s) => s.image_url).map(imageSlot);
+  const order = slots.map((n) => (n === a ? b : n === b ? a : n));
+
+  setBusy(true);
+  showError("result-error", null);
+  try {
+    const res = await fetch(`/api/jobs/${state.jobId}/images`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ order }),
+    });
+    const job = await parse(res);
+    state.job = job;
+    renderCards(job, { keepEditor: true });
+  } catch (err) {
+    showError("result-error", err.message);
+  } finally {
+    setBusy(false);
+  }
 }
 
 function showDownloads(job) {
@@ -444,6 +551,8 @@ function showPanel(name) {
 }
 
 function setBusy(busy) {
+  state.busy = busy;
+  $("image-slots").classList.toggle("busy", busy);
   $("generate-btn").disabled = busy;
   $("export-btn").disabled = busy;
   $("feedback-btn").disabled = busy;

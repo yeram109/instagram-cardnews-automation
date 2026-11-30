@@ -19,7 +19,7 @@ from pathlib import Path
 
 from generator import generate_slide_content
 from image_fetcher import fetch_images
-from renderer import render_slides
+from renderer import find_image, render_slides
 from capture import capture_slides
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +49,9 @@ class Job:
     zip_name: str | None = None
     error: str | None = None
     created_at: float = field(default_factory=time.time)
+    # 이미지 순서를 바꾸면 slide2.jpg 같은 같은 URL 에 다른 사진이 담긴다.
+    # URL 에 붙여 브라우저가 이전 사진을 캐시에서 꺼내 쓰지 않게 한다.
+    image_rev: int = 0
 
     @property
     def dir(self) -> Path:
@@ -134,7 +137,7 @@ def render_job(job: Job) -> None:
         images_dir=job.images_dir,
         html_dir=job.html_dir,
         theme_css_url=f"/static/themes/{job.theme}.css",
-        image_url_of=lambda p: f"/runs/{job.id}/images/{p.name}",
+        image_url_of=lambda p: _image_url(job, p),
     )
 
     # render_slides 가 붙이는 순서: 커버 → 본문(slides 순서) → 요약 → CTA
@@ -152,10 +155,95 @@ def render_job(job: Job) -> None:
             "html_url": f"/runs/{job.id}/html/{path.name}",
             "kind": kind,
             "index": index,
+            "image_url": _slide_image_url(job, kind, index),
         }
         for path, (kind, index) in zip(html_files, kinds)
     ]
     job.zip_name = None  # 텍스트가 바뀌었으니 직전 PNG·ZIP 은 더 이상 맞지 않는다
+
+
+def _image_url(job: Job, path: Path) -> str:
+    return f"/runs/{job.id}/images/{path.name}?v={job.image_rev}"
+
+
+def _image_slot(kind: str, index: int | None) -> int | None:
+    """Slide number whose ``images/slideN.*`` file this slide shows (요약 · CTA 는 이미지 없음)."""
+    if kind == "cover":
+        return 1
+    if kind == "body":
+        return index
+    return None
+
+
+def _slide_image_url(job: Job, kind: str, index: int | None) -> str | None:
+    slot = _image_slot(kind, index)
+    image = find_image(job.images_dir, slot) if slot else None
+    return _image_url(job, image) if image else None
+
+
+def reorder_images(job: Job, order: list) -> None:
+    """Shuffle images between the slides that already have one, then re-render.
+
+    ``order`` 는 이미지가 있는 슬라이드 번호를 원하는 순서로 나열한 것이다.
+    이미지가 있는 슬라이드가 [1, 2, 4] 일 때 [4, 1, 2] 를 보내면
+    1번(커버) ← 4번 사진, 2번 ← 1번 사진, 4번 ← 2번 사진 이 된다.
+    텍스트와 슬라이드 구성은 그대로이고, 레이아웃은 렌더링할 때 새 사진의 비율로 다시 정해진다.
+    """
+    if not job.slide_data or not job.slides:
+        raise ValueError("아직 생성된 슬라이드가 없습니다.")
+
+    slots = [
+        slot for s in job.slides
+        if (slot := _image_slot(s["kind"], s["index"])) and find_image(job.images_dir, slot)
+    ]
+    if (
+        not isinstance(order, list)
+        or not all(type(n) is int for n in order)
+        or sorted(order) != sorted(slots)
+    ):
+        raise ValueError("이미지 구성이 현재 미리보기와 다릅니다. 새로고침 후 다시 시도해주세요.")
+
+    moves = [(src, dst) for src, dst in zip(order, slots) if src != dst]
+    if not moves:
+        return
+
+    # 서로 이름을 맞바꾸므로 한 번에 옮기면 덮어쓴다 → 임시 이름을 거쳐 두 단계로 옮긴다
+    sources = {src: find_image(job.images_dir, src) for src, _ in moves}
+    temps = {src: job.images_dir / f"_reorder_{src}{path.suffix}" for src, path in sources.items()}
+    done: list[tuple[Path, Path]] = []
+    try:
+        for src, path in sources.items():
+            _rename(path, temps[src])
+            done.append((temps[src], path))
+        for src, dst in moves:
+            target = job.images_dir / f"slide{dst}{sources[src].suffix}"
+            _rename(temps[src], target)
+            done.append((target, temps[src]))
+        job.image_rev += 1
+        render_job(job)
+    except Exception:
+        # 파일 이동이나 렌더링이 중간에 실패하면 사진을 원래 자리로 돌리고,
+        # 미리보기 HTML 도 그 상태로 다시 맞춰 둔다
+        for moved_to, moved_from in reversed(done):
+            _rename(moved_to, moved_from)
+        job.image_rev += 1
+        try:
+            render_job(job)
+        except Exception:
+            pass  # 원래 오류를 알리는 게 우선이다
+        raise
+
+
+def _rename(src: Path, dst: Path, attempts: int = 10) -> None:
+    # Windows 에서는 웹 서버가 미리보기용으로 읽고 있는 파일의 이름을 잠깐 바꿀 수 없다
+    for attempt in range(attempts):
+        try:
+            src.rename(dst)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.1)
 
 
 def editable_text(job: Job) -> dict:
