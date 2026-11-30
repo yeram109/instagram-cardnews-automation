@@ -8,13 +8,14 @@ TEMPLATES_DIR = Path(__file__).parent / "templates"
 THEMES_DIR = Path(__file__).parent / "themes"
 HTML_DIR = Path(__file__).parent / "output" / "html"
 
-_SUPPORTED_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 
 
-def _find_image(images_dir: Path | None, slide_index: int) -> Path | None:
+def find_image(images_dir: Path | None, slide_index: int) -> Path | None:
+    """Return ``images_dir/slide{N}.<ext>`` if one exists."""
     if images_dir is None:
         return None
-    for ext in _SUPPORTED_EXTS:
+    for ext in IMAGE_EXTS:
         candidate = images_dir / f"slide{slide_index}{ext}"
         if candidate.exists():
             return candidate
@@ -81,7 +82,7 @@ def render_slides(
     html_files: list[Path] = []
 
     cover = slide_data.get("cover", {})
-    cover_image = _find_image(images_dir, 1)
+    cover_image = find_image(images_dir, 1)
     cover_layout = _select_layout(cover_image)
     html = env.get_template("cover.html").render(
         theme_css=theme_css_url,
@@ -99,7 +100,7 @@ def render_slides(
     for slide in slide_data.get("slides", []):
         idx = slide.get("index", 2)
         last_body_index = max(last_body_index, idx)
-        image_path = _find_image(images_dir, idx)
+        image_path = find_image(images_dir, idx)
         layout = _select_layout(image_path)
 
         html = env.get_template("body.html").render(
