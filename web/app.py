@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from contextlib import asynccontextmanager
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
@@ -34,16 +34,37 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="카드뉴스 생성기", lifespan=lifespan)
 
+# 캐시 헤더가 없으면 브라우저가 app.js · index.html 을 짐작으로 캐시해 두고,
+# 코드를 업데이트한 뒤에도 예전 화면이 새 API 를 부르다 깨진다.
+# no-cache 는 매번 서버에 확인만 하라는 뜻이라 바뀌지 않았으면 304 로 끝난다.
+NO_CACHE = {"Cache-Control": "no-cache"}
+
+
+class NoCacheStaticFiles(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers.update(NO_CACHE)
+        return response
+
 
 # 렌더된 HTML이 참조하는 테마 CSS
-app.mount("/static/themes", StaticFiles(directory=str(ROOT / "themes")), name="themes")
+app.mount("/static/themes", NoCacheStaticFiles(directory=str(ROOT / "themes")), name="themes")
 # 잡 산출물 (HTML · 업로드 이미지 · PNG · ZIP)
-app.mount("/runs", StaticFiles(directory=str(jobs.RUNS_DIR)), name="runs")
+app.mount("/runs", NoCacheStaticFiles(directory=str(jobs.RUNS_DIR)), name="runs")
+
+
+VERSIONED_ASSETS = ("style.css", "app.js")
 
 
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+def index() -> HTMLResponse:
+    # no-cache 헤더가 생기기 전에 받아 둔 app.js 는 브라우저가 서버에 묻지도 않고
+    # 계속 쓴다. 주소에 파일 버전을 붙이면 예전 캐시와 다른 주소가 되어 새로 받는다.
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    for name in VERSIONED_ASSETS:
+        version = (STATIC_DIR / name).stat().st_mtime_ns
+        html = html.replace(f'"/static/{name}"', f'"/static/{name}?v={version}"')
+    return HTMLResponse(html, headers=NO_CACHE)
 
 
 @app.post("/api/jobs")
@@ -166,4 +187,4 @@ def export(job_id: str, request: Request) -> JSONResponse:
 
 
 # 프런트엔드 정적 파일 (마운트 순서상 마지막에 둔다)
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/static", NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
