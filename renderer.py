@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -69,12 +70,9 @@ def render_slides(
     브라우저가 http 문서 안에서 file:// 리소스를 차단하기 때문이다.
     """
     html_dir.mkdir(parents=True, exist_ok=True)
+    previous = set(html_dir.glob("slide_*.html"))
 
-    # 이전 실행이 더 많은 슬라이드를 만들었을 수 있으므로 먼저 비운다
-    for stale in html_dir.glob("slide_*.html"):
-        stale.unlink()
-
-    env = Environment(loader=FileSystemLoader(str(TEMPLATES_DIR)))
+    env =Environment(loader=FileSystemLoader(str(TEMPLATES_DIR)))
     if theme_css_url is None:
         theme_css_url = _file_uri(THEMES_DIR / f"{theme}.css")
     to_url = image_url_of or _file_uri
@@ -136,4 +134,21 @@ def render_slides(
     p.write_text(html, encoding="utf-8")
     html_files.append(p)
 
+    # 이전 실행이 더 많은 슬라이드를 만들었다면 남는 파일만 지운다.
+    # 전부 지우고 새로 쓰면, Windows 에서는 웹 미리보기가 마침 읽고 있는 파일을
+    # 지우지 못해 렌더링이 중간에 끊긴다 (덮어쓰기는 읽는 중에도 된다).
+    for stale in previous - set(html_files):
+        _unlink_with_retry(stale)
+
     return html_files
+
+
+def _unlink_with_retry(path: Path, attempts: int = 10) -> None:
+    for attempt in range(attempts):
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except PermissionError:  # 웹 서버가 잠깐 읽고 있는 경우
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.1)
