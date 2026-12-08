@@ -7,15 +7,23 @@ Claude Code CLI가 슬라이드 문구를 쓰고, Jinja2 HTML 템플릿으로 �
 
 <br>
 
-> 테마: `tech` / 주제: AI가 바꾸는 개발자의 미래
+![웹 UI 데모 — 사진 업로드, 테마 · 내용 입력, 생성, 커버와 2번 사진 맞바꾸기](assets/demo.gif)
+
+<sub>사진을 올리고 내용을 넣어 생성한 뒤, 커버와 2번 슬라이드의 사진을 맞바꾸는 장면입니다. 실제로는 Claude가 문구를 쓰는 데 20~40초 걸리는데, 녹화에서는 이 대기 시간을 줄였습니다.</sub>
+
+<br>
+
+> 실제로 올린 카드뉴스 — 테마 `tech` / 주제: AWS 기업탐방 2탄
 
 | 커버 | 본문 1 | 본문 2 | 본문 3 |
-|------|-------------------|----------------------|------------------------|
-| ![slide_01](assets/slide_01.png) | ![slide_02](assets/slide_02.png) | ![slide_03](assets/slide_03.png) | ![slide_04](assets/slide_04.png) |
+|------|--------|--------|--------|
+| ![slide_01](assets/slide_01.jpg) | ![slide_02](assets/slide_02.jpg) | ![slide_03](assets/slide_03.jpg) | ![slide_04](assets/slide_04.jpg) |
 
-| 본문 4 | 요약 | CTA |
-|--------------------|------|-----|
-| ![slide_05](assets/slide_05.png) | ![slide_06](assets/slide_06.png) | ![slide_07](assets/slide_07.png) |
+| 본문 4 | 본문 5 | 요약 | CTA |
+|--------|--------|------|-----|
+| ![slide_05](assets/slide_05.jpg) | ![slide_06](assets/slide_06.jpg) | ![slide_07](assets/slide_07.jpg) | ![slide_08](assets/slide_08.jpg) |
+
+사진이 있는 슬라이드는 사진을 카드 전면에 깔고, 사진이 없는 본문 5는 텍스트 전용 레이아웃으로 만들어집니다.
 
 <br>
 
@@ -75,7 +83,7 @@ python run_web.py
 
 | `info` | `life` | `tech` |
 |--------|--------|--------|
-| ![info](assets/slide_01_info.png) | ![life](assets/slide_01_life.png) | ![tech](assets/slide_01.png) |
+| ![info](assets/theme_info.jpg) | ![life](assets/theme_life.jpg) | ![tech](assets/theme_tech.jpg) |
 | 딥 퍼플 #1A1A2E / #7F77DD | 웜 코럴 #FFF8F5 / #D85A30 | 나이트 블루 #0F1923 / #378ADD |
 
 <br>
@@ -96,7 +104,7 @@ python run_web.py
 │   └── static/        # 프런트엔드 (index.html · app.js · style.css)
 ├── templates/         # 슬라이드 HTML 템플릿 (cover · body · summary · cta)
 ├── themes/            # 테마별 CSS 변수 (info · life · tech)
-├── assets/            # README 미리보기 이미지
+├── assets/            # README 미리보기 이미지 · 데모 GIF
 ├── docs/
 │   ├── USAGE.md       # 사용 가이드
 │   └── original-spec.md  # 개발 전 초기 기획서
@@ -113,5 +121,6 @@ python run_web.py
 - **2026.08** — 가로 사진용 밴드 레이아웃
 - **2026.09** — 로컬 웹 UI, 휴대폰 사진 EXIF 회전 반영
 - **2026.10** — 미리보기에서 텍스트 직접 수정
+- **2026.12** — 미리보기에서 슬라이드끼리 사진 맞바꾸기, 포트폴리오용 코드 · 문서 정리
 
 처음 계획과 실제 구현이 어떻게 달라졌는지는 [초기 기획서](docs/original-spec.md) 맨 위에 정리해 두었습니다.
