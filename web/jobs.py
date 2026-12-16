@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from generator import generate_slide_content
+from generator import ClaudeAuthError, generate_slide_content
 from image_fetcher import fetch_images
 from renderer import find_image, render_slides
 from capture import capture_slides
@@ -48,6 +48,11 @@ class Job:
     slides: list[dict] = field(default_factory=list)
     zip_name: str | None = None
     error: str | None = None
+    # 화면이 원문 에러 대신 안내를 띄울 수 있게 알려진 실패 종류를 따로 둔다 ("auth" = Claude 로그인 문제)
+    error_code: str | None = None
+    # 실패한 생성을 같은 요청으로 다시 돌릴 때 쓴다 (첫 생성이면 빈 문자열)
+    last_feedback: str = ""
+    last_action: str = ""  # "generate" | "export" — 다시 시도는 생성 실패에만 허용한다
     created_at: float = field(default_factory=time.time)
     # 이미지 순서를 바꾸면 slide2.jpg 같은 같은 URL 에 다른 사진이 담긴다.
     # URL 에 붙여 브라우저가 이전 사진을 캐시에서 꺼내 쓰지 않게 한다.
@@ -81,6 +86,7 @@ class Job:
             "text": editable_text(self),
             "zip_url": f"/runs/{self.id}/{self.zip_name}" if self.zip_name else None,
             "error": self.error,
+            "error_code": self.error_code,
         }
 
 
@@ -111,6 +117,9 @@ def submit_generate(job: Job, feedback: str = "") -> None:
     job.step = "슬라이드 텍스트 생성 중..."
     job.progress = ""   # 직전 캡처의 "8/8" 이 남아 진행 표시에 섞이지 않게 한다
     job.error = None
+    job.error_code = None
+    job.last_feedback = feedback
+    job.last_action = "generate"
     _executor.submit(_run_generate, job, feedback)
 
 
@@ -119,6 +128,8 @@ def submit_export(job: Job, base_url: str) -> None:
     job.step = "PNG 캡처 중..."
     job.progress = ""
     job.error = None
+    job.error_code = None
+    job.last_action = "export"
     _executor.submit(_run_export, job, base_url)
 
 
@@ -345,6 +356,7 @@ def _run_generate(job: Job, feedback: str) -> None:
         job.status = "ready"
     except Exception as exc:  # 워커 스레드라 예외를 잡아 잡 상태로 옮긴다
         job.error = f"{type(exc).__name__}: {exc}"
+        job.error_code = "auth" if isinstance(exc, ClaudeAuthError) else None
         job.step = "실패"
         job.status = "error"
 
