@@ -208,6 +208,45 @@ button, .link-btn {
   word-break: break-word;
 }
 
+/* 로그인 만료 안내 — 원문 에러 대신 할 일을 보여준다 */
+.auth-notice {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--danger);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  white-space: normal;
+}
+.auth-notice strong { color: var(--danger); font-size: 14px; }
+.auth-notice p { color: var(--muted); }
+.auth-command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.auth-command code { flex: 1; font-size: 13px; }
+.auth-command button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.auth-command button:hover { border-color: var(--point); }
+.auth-notice details { color: var(--muted); font-size: 12px; }
+.auth-notice summary { cursor: pointer; }
+.auth-notice pre {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+}
+
 /* ── preview ── */
 .placeholder {
   display: flex;

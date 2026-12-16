@@ -37,6 +37,26 @@ OUTPUT_FORMAT = """{
 }"""
 
 
+class ClaudeAuthError(RuntimeError):
+    """Claude CLI 로그인이 안 되어 있거나 만료되어 호출이 거부됐다."""
+
+
+# Claude CLI가 인증 문제로 실패할 때 내보내는 메시지에 들어가는 문구 (소문자 비교)
+_AUTH_ERROR_MARKERS = (
+    "failed to authenticate",
+    "auth login",
+    "/login",
+    "not logged in",
+    "invalid api key",
+    "oauth token",
+)
+
+
+def _is_auth_error(message: str) -> bool:
+    lowered = message.lower()
+    return any(marker in lowered for marker in _AUTH_ERROR_MARKERS)
+
+
 def _claude_cmd() -> list[str]:
     claude_path = shutil.which("claude")
     if not claude_path:
@@ -103,10 +123,16 @@ def generate_slide_content(
         stdout = result.stdout.decode(sys.getfilesystemencoding(), errors="replace")
 
     if result.returncode != 0:
-        stderr = result.stderr.decode("utf-8", errors="replace")
-        raise RuntimeError(
-            f"Claude CLI 오류 (returncode={result.returncode}):\n{stderr}"
-        )
+        stderr = result.stderr.decode("utf-8", errors="replace").strip()
+        # --output-format json 모드에서는 인증 실패 등 에러를 stdout의 JSON으로 내보내므로 함께 보여준다
+        detail = stdout.strip()
+        try:
+            detail = json.loads(detail).get("result") or detail
+        except (json.JSONDecodeError, AttributeError):
+            pass
+        message = "\n".join(part for part in (detail, stderr) if part) or "(출력 없음)"
+        error_cls = ClaudeAuthError if _is_auth_error(message) else RuntimeError
+        raise error_cls(f"Claude CLI 오류 (returncode={result.returncode}):\n{message}")
 
     if not stdout.strip():
         stderr = result.stderr.decode("utf-8", errors="replace")

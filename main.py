@@ -8,7 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv()
 
-from generator import generate_slide_content
+from generator import ClaudeAuthError, generate_slide_content
 from image_fetcher import fetch_images, IMAGES_DIR
 from renderer import render_slides, HTML_DIR
 from capture import capture_slides
@@ -182,4 +182,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ClaudeAuthError as exc:
+        print("\nClaude 로그인이 필요합니다 (로그인이 안 되어 있거나 만료됨).")
+        print("터미널에서 `claude auth login` 을 실행해 로그인한 뒤 다시 시도하세요.\n")
+        print(exc)
+        sys.exit(1)

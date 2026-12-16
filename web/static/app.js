@@ -159,7 +159,7 @@ async function poll() {
         $("export-btn").textContent = "저장 (PNG 다운로드)";
       } else {
         showPanel("idle");
-        showError("form-error", job.error);
+        showJobError("form-error", job);
       }
       return;
     }
@@ -524,6 +524,29 @@ $("feedback-btn").addEventListener("click", async () => {
   }
 });
 
+// ────────────────────────────────────────── 다시 시도
+// 서버가 잡에 남겨둔 사진 · 원문 · 직전 피드백으로 생성을 다시 돌린다 (다시 업로드하지 않는다)
+async function retryGenerate() {
+  if (state.busy || !state.jobId) return;
+
+  showError("form-error", null);
+  showError("result-error", null);
+  setBusy(true);
+  showPanel("progress");
+  $("progress-step").textContent = "다시 생성 중...";
+
+  try {
+    const res = await fetch(`/api/jobs/${state.jobId}/retry`, { method: "POST" });
+    await parse(res);
+    state.mode = "generate";
+    startPolling();
+  } catch (err) {
+    setBusy(false);
+    showPanel("idle");
+    showError("form-error", err.message);
+  }
+}
+
 // ────────────────────────────────────────── 확대 보기
 function openModal(url) {
   $("modal-frame").src = url;
@@ -566,6 +589,70 @@ function showError(id, message) {
   const el = $(id);
   el.textContent = message || "";
   el.hidden = !message;
+}
+
+const LOGIN_COMMAND = "claude auth login";
+
+// 알려진 실패는 원문 에러 대신 사용자가 할 일을 보여준다. 원문은 "자세히 보기"에 접어 둔다.
+function showJobError(id, job) {
+  if (job.error_code !== "auth") {
+    showError(id, job.error);
+    return;
+  }
+
+  const el = $(id);
+  el.textContent = "";
+  el.hidden = false;
+
+  const notice = document.createElement("div");
+  notice.className = "auth-notice";
+
+  const title = document.createElement("strong");
+  title.textContent = "Claude 로그인이 필요해요";
+
+  const desc = document.createElement("p");
+  desc.textContent =
+    "로그인이 안 되어 있거나 만료됐어요. 터미널에서 아래 명령을 실행해 브라우저에서 로그인한 뒤, 다시 생성해 주세요.";
+
+  const command = document.createElement("div");
+  command.className = "auth-command";
+  const code = document.createElement("code");
+  code.textContent = LOGIN_COMMAND;
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "복사";
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(LOGIN_COMMAND);
+      copy.textContent = "복사됨";
+    } catch {
+      // 클립보드 권한이 막힌 브라우저에서는 명령어를 선택해 두고 직접 복사하게 한다
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copy.textContent = "Ctrl+C 로 복사";
+    }
+    setTimeout(() => (copy.textContent = "복사"), 2000);
+  };
+  command.append(code, copy);
+
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "primary";
+  retry.textContent = "로그인했어요, 같은 내용으로 다시 생성";
+  retry.onclick = retryGenerate;
+
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "자세히 보기";
+  const raw = document.createElement("pre");
+  raw.textContent = job.error;
+  details.append(summary, raw);
+
+  notice.append(title, desc, command, retry, details);
+  el.append(notice);
 }
 
 async function parse(res) {

@@ -138,6 +138,18 @@ def regenerate(job_id: str, feedback: str = Form(...)) -> JSONResponse:
     return JSONResponse({"job_id": job.id})
 
 
+@app.post("/api/jobs/{job_id}/retry")
+def retry(job_id: str) -> JSONResponse:
+    """실패한 생성을 같은 입력(업로드한 사진 · 원문 · 직전 피드백)으로 다시 실행한다."""
+    job = jobs.get_job(job_id)
+    if job is None:
+        raise HTTPException(404, "존재하지 않는 작업입니다.")
+    if job.status != "error" or job.last_action != "generate":
+        raise HTTPException(409, "생성에 실패한 작업만 다시 시도할 수 있습니다.")
+    jobs.submit_generate(job, feedback=job.last_feedback)
+    return JSONResponse({"job_id": job.id})
+
+
 @app.post("/api/jobs/{job_id}/text")
 def edit_text(job_id: str, payload: dict = Body(...)) -> JSONResponse:
     """편집한 텍스트를 반영해 다시 렌더링한다 (Claude 재호출 없음)."""
